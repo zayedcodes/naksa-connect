@@ -1,0 +1,35 @@
+{
+  "name": "naksa-connect",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NAKSA Connect - alumni membership, events and election management (CSE 3206 project)",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "jest --coverage",
+    "test:integration": "node tests/integration/fullflow.js",
+    "test:e2e": "node tests/e2e/smoke.e2e.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.9.7",
+    "nodemailer": "^6.9.13"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "selenium-webdriver": "^4.21.0",
+    "supertest": "^7.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testPathIgnorePatterns": ["/node_modules/", "/tests/e2e/"],
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "!src/server.js",
+      "!src/mailer.js",
+      "!src/repositories/mysqlRepository.js"
+    ]
+  }
+}

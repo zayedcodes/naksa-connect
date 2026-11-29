@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAKSA Connect</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem;color:#1d2433}
+  h1{color:#0b3d6b} section{border:1px solid #d5dbe5;border-radius:8px;padding:1rem;margin:1rem 0}
+  input,select,button{padding:.45rem;margin:.2rem 0;font:inherit} input{width:100%;box-sizing:border-box}
+  button{background:#0b3d6b;color:#fff;border:0;border-radius:6px;cursor:pointer;padding:.45rem .9rem}
+  .card{display:inline-block;border:1px solid #ccd;border-radius:8px;padding:.6rem;margin:.3rem;min-width:150px}
+  .msg{color:#a33} .ok{color:#1a7f37} .hidden{display:none}
+</style>
+</head>
+<body>
+<h1>NAKSA Connect</h1>
+<p>Navy Anchorage Khulna Students' Association - alumni portal</p>
+<p id="msg" class="msg" role="alert"></p>
+
+<section id="auth">
+  <h2>Log in</h2>
+  <input id="email" placeholder="Email" autocomplete="username">
+  <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="loginBtn">Log in</button>
+  <details><summary>Apply for membership</summary>
+    <input id="r_fullName" placeholder="Full name"><input id="r_dob" type="date">
+    <input id="r_studentId" placeholder="Student ID"><input id="r_ssc" placeholder="SSC batch (e.g. SSC20)">
+    <input id="r_hsc" placeholder="HSC batch (e.g. HSC22)"><input id="r_phone" placeholder="Phone">
+    <input id="r_email" placeholder="Email"><input id="r_pass" type="password" placeholder="Password (8+ chars)">
+    <input id="r_cur" placeholder="Current address"><input id="r_perm" placeholder="Permanent address">
+    <button id="registerBtn">Submit application</button>
+  </details>
+</section>
+
+<section id="app" class="hidden">
+  <p>Signed in as <b id="who"></b> <button id="logoutBtn">Log out</button></p>
+  <section id="adminBox" class="hidden"><h2>Pending applications</h2><div id="applications"></div></section>
+  <section><h2>Events</h2><div id="events"></div></section>
+  <section><h2>Elections</h2><div id="elections"></div></section>
+</section>
+
+<script>
+let token = sessionStorage.getItem('token');
+const $ = (id) => document.getElementById(id);
+const say = (t, ok) => { $('msg').textContent = t || ''; $('msg').className = ok ? 'ok' : 'msg'; };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path, method = 'GET', body) {
+  const res = await fetch('/api' + path, {
+    method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+const run = (fn) => async (...a) => { try { say(''); await fn(...a); } catch (e) { say(e.message); } };
+
+$('loginBtn').onclick = run(async () => {
+  token = (await api('/auth/login', 'POST', { email: $('email').value, password: $('password').value })).token;
+  sessionStorage.setItem('token', token); await show();
+});
+$('registerBtn').onclick = run(async () => {
+  await api('/auth/register', 'POST', { fullName: $('r_fullName').value, dob: $('r_dob').value, studentId: $('r_studentId').value,
+    sscBatch: $('r_ssc').value, hscBatch: $('r_hsc').value, phone: $('r_phone').value, email: $('r_email').value,
+    password: $('r_pass').value, currentAddress: $('r_cur').value, permanentAddress: $('r_perm').value });
+  say('Application submitted. You will receive an email after review.', true);
+});
+$('logoutBtn').onclick = () => { sessionStorage.removeItem('token'); token = null; location.reload(); };
+
+async function show() {
+  const me = await api('/me');
+  $('who').textContent = `${me.email} (${me.role})`;
+  $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('adminBox').classList.toggle('hidden', me.role !== 'ADMIN');
+  if (me.role === 'ADMIN') await loadApplications();
+  const events = await api('/events');
+  $('events').innerHTML = events.map((e) => `<p><b>${esc(e.title)}</b> - ${esc(new Date(e.startsAt).toLocaleString())} ${esc(e.location)}</p>`).join('') || '<p>No events yet.</p>';
+  await loadElections(me);
+}
+async function loadApplications() {
+  const apps = await api('/applications?status=PENDING');
+  $('applications').innerHTML = apps.map((a) => `<p>${esc(a.fullName)} (${esc(a.email)}, ${esc(a.sscBatch || '')} ${esc(a.hscBatch || '')})
+    <button data-id="${a.id}" data-d="APPROVED">Approve</button> <button data-id="${a.id}" data-d="REJECTED">Reject</button></p>`).join('') || '<p>None pending.</p>';
+  $('applications').querySelectorAll('button').forEach((b) => b.onclick = run(async () => {
+    await api('/applications/' + b.dataset.id, 'PATCH', { decision: b.dataset.d }); await loadApplications();
+  }));
+}
+async function loadElections(me) {
+  const list = await api('/elections'); let html = '';
+  for (const e of list) {
+    const cands = await api(`/elections/${e.id}/candidates`);
+    const res = await api(`/elections/${e.id}/results`);
+    html += `<div id="election-${e.id}"><h3>${esc(e.name)} - ${esc(e.position)} <small>[${esc(e.state)}]</small></h3>`;
+    html += cands.map((c) => `<div class="card">${c.photoUrl ? `<img src="${esc(c.photoUrl)}" width="80" alt="">` : ''}<br><b>${esc(c.name)}</b><br>${esc([c.sscBatch, c.hscBatch].filter(Boolean).join(' / '))}
+      ${e.state === 'OPEN' && me.role === 'MEMBER' ? `<br><button class="vote" data-e="${e.id}" data-c="${c.id}">Vote</button>` : ''}</div>`).join('');
+    html += res.visible ? `<table><caption>${res.provisional ? 'Provisional totals' : 'Final ranking'}</caption>
+      ${res.ranking.map((r) => `<tr><td>${r.rank}${r.tied ? ' (tie)' : ''}</td><td>${esc(r.name)}</td><td>${r.votes}</td></tr>`).join('')}</table>`
+      : '<p><i>Results are not visible yet.</i></p>';
+    html += '</div>';
+  }
+  $('elections').innerHTML = html || '<p>No elections yet.</p>';
+  $('elections').querySelectorAll('.vote').forEach((b) => b.onclick = run(async () => {
+    if (!confirm('Confirm your vote? It cannot be changed.')) return;
+    await api(`/elections/${b.dataset.e}/vote`, 'POST', { candidateId: Number(b.dataset.c) });
+    say('Your ballot was accepted.', true); await loadElections(me);
+  }));
+}
+if (token) show().catch(() => { sessionStorage.removeItem('token'); token = null; });
+</script>
+</body>
+</html>
