@@ -30,6 +30,11 @@ function buildRoutes({ repo, services }) {
   r.patch('/applications/:id', authenticate, wrap(async (req, res) =>
     res.json(await membership.decide(req.user, Number(req.params.id), req.body.decision))));
 
+  r.get('/members', authenticate, wrap(async (req, res) => {
+    if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admins only' });
+    res.json(await repo.listMembers());
+  }));
+
   // ---- events ----
   r.get('/events', authenticate, wrap(async (req, res) => res.json(await repo.listEvents())));
   r.post('/events', authenticate, wrap(async (req, res) => {

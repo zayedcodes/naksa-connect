@@ -30,6 +30,9 @@ const person = (n) => ({
   const tokens = [];
   for (const n of [1, 2, 3]) tokens.push(await login(`m${n}@test.com`, 'password123'));
   const me = (await request(app).get('/api/me').set(auth(tokens[0])).expect(200)).body; // member 1 = CEC
+  const members = (await request(app).get('/api/members').set(auth(adminT)).expect(200)).body;
+  assert.strictEqual(members.length, 3, 'admin sees the 3 approved members');
+  await request(app).get('/api/members').set(auth(tokens[0])).expect(403);
 
   const election = (await request(app).post('/api/elections').set(auth(adminT))
     .send({ name: 'NAKSA 2026', position: 'President', cecUserId: me.id, resultMode: 'DELAYED' }).expect(201)).body;
