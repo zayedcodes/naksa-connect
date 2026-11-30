@@ -3,3 +3,5 @@ node_modules/
 coverage/
 *.log
 uploads/
+client/node_modules/
+client/dist/
