@@ -14,7 +14,7 @@ Built for *CSE 3206 - Software Engineering Sessional*, RUET.
 8. Results & audit log - live or delayed (5 min) visibility, ranked results, audit trail
 
 ## Tech stack
-Node.js + Express - MySQL - JWT + bcrypt - Nodemailer - Jest + Supertest - GitHub Actions - plain HTML/JS front end.
+Node.js + Express - MySQL - JWT + bcrypt - Nodemailer - React + Vite (client/) - Jest + Supertest - GitHub Actions.
 
 ## Design patterns
 | Pattern | Category | Where |
@@ -30,7 +30,9 @@ git clone <your-repo-url> && cd naksa-connect
 npm install
 cp .env.example .env            # then edit the values
 mysql -u root -p < db/schema.sql
+npm run build                   # builds the React UI (client/dist)
 npm start                       # http://localhost:3000
+# UI development with hot reload: terminal 1 `npm start`, terminal 2 `npm --prefix client run dev` (http://localhost:5173)
 ```
 Create the first admin once (token comes from `ADMIN_SETUP_TOKEN` in `.env`):
 ```bash

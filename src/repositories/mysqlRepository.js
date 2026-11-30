@@ -59,6 +59,7 @@ function createMysqlRepository(config) {
         await conn.commit();
       } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
     },
+    listMembers: () => all("SELECT u.id, u.email, a.full_name AS fullName FROM users u LEFT JOIN membership_applications a ON a.user_id=u.id WHERE u.role='MEMBER' ORDER BY u.id"),
     // ---- events ----
     async createEvent(e) {
       const [r] = await pool.query('INSERT INTO events(title,description,location,starts_at,created_by) VALUES (?,?,?,?,?)',

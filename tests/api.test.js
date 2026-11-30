@@ -46,3 +46,15 @@ describe('HTTP API', () => {
     await request(app).get('/api/applications').set('Authorization', `Bearer ${token}`).expect(403);
   });
 });
+
+describe('members list', () => {
+  const jwt = require('jsonwebtoken');
+  const token = jwt.sign({ sub: 1 }, 's3cret');
+  test('admin can list members for choosing a CEC; a member cannot', async () => {
+    const listMembers = jest.fn().mockResolvedValue([{ id: 2, email: 'm@x.com', fullName: 'M' }]);
+    const admin = build({ findUserById: jest.fn().mockResolvedValue({ id: 1, role: 'ADMIN' }), listMembers });
+    await request(admin.app).get('/api/members').set('Authorization', `Bearer ${token}`).expect(200);
+    const member = build({ findUserById: jest.fn().mockResolvedValue({ id: 1, role: 'MEMBER' }) });
+    await request(member.app).get('/api/members').set('Authorization', `Bearer ${token}`).expect(403);
+  });
+});

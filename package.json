@@ -5,6 +5,7 @@
   "description": "NAKSA Connect - alumni membership, events and election management (CSE 3206 project)",
   "scripts": {
     "start": "node src/server.js",
+    "build": "npm --prefix client install && npm --prefix client run build",
     "test": "jest --coverage",
     "test:integration": "node tests/integration/fullflow.js",
     "test:e2e": "node tests/e2e/smoke.e2e.js"

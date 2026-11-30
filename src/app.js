@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const { EventBus } = require('./events/eventBus');
 const { creatorFor } = require('./patterns/notificationFactory');
@@ -28,7 +29,9 @@ function createApp({ repo, mailer, config }) {
 
   const app = express();
   app.use(express.json());
-  app.use(express.static(path.join(__dirname, '..', 'public')));
+  // Serve the React build (client/dist) when it exists, otherwise the plain fallback page in /public.
+  const dist = path.join(__dirname, '..', 'client', 'dist');
+  app.use(express.static(fs.existsSync(dist) ? dist : path.join(__dirname, '..', 'public')));
   app.use('/api', buildRoutes({ repo, services }));
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     if (err instanceof AppError) return res.status(err.status).json({ error: err.message });
