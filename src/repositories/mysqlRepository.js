@@ -86,6 +86,7 @@ function createMysqlRepository(config) {
       return { id: r.insertId };
     },
     listCandidates: (electionId) => all('SELECT id,name,photo_url AS photoUrl,ssc_batch AS sscBatch,hsc_batch AS hscBatch FROM candidates WHERE election_id=?', [electionId]),
+    setCandidatePhoto: (id, url) => pool.query('UPDATE candidates SET photo_url=? WHERE id=?', [url, id]),
     getCandidate: (id) => one('SELECT id, election_id AS electionId, name FROM candidates WHERE id=?', [id]),
     addCommissioner: (electionId, userId) => pool.query('INSERT IGNORE INTO election_commissioners(election_id,user_id) VALUES (?,?)', [electionId, userId]),
     isCommissioner: async (electionId, userId) => !!(await one('SELECT 1 x FROM election_commissioners WHERE election_id=? AND user_id=?', [electionId, userId])),

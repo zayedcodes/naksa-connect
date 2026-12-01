@@ -1,5 +1,7 @@
 // Integration check against a REAL MySQL database (not part of the unit-test run / CI).
 // Usage: set DB_* env vars, load db/schema.sql into an EMPTY database, then: npm run test:integration
+const os = require('os'); const path = require('path'); const fs = require('fs');
+process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'naksa-it-')); // photo uploads go to a temp folder
 const request = require('supertest');
 const assert = require('assert');
 const { createApp } = require('../../src/app');
@@ -39,6 +41,15 @@ const person = (n) => ({
   const eid = election.id;
   const cA = (await request(app).post(`/api/elections/${eid}/candidates`).set(auth(tokens[0])).send({ name: 'Candidate A', sscBatch: 'SSC20' }).expect(201)).body.id;
   const cB = (await request(app).post(`/api/elections/${eid}/candidates`).set(auth(tokens[0])).send({ name: 'Candidate B', hscBatch: 'HSC22' }).expect(201)).body.id;
+
+  // Candidate photo: CEC may upload a real PNG; a fake image and a non-official are refused.
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+  const up = await request(app).post(`/api/elections/${eid}/candidates/${cA}/photo`).set(auth(tokens[0])).attach('photo', png, 'a.png').expect(201);
+  await request(app).post(`/api/elections/${eid}/candidates/${cA}/photo`).set(auth(tokens[0])).attach('photo', Buffer.from('fake image content here'), 'x.png').expect(400);
+  await request(app).post(`/api/elections/${eid}/candidates/${cA}/photo`).set(auth(tokens[1])).attach('photo', png, 'a.png').expect(403);
+  await request(app).get(up.body.photoUrl).expect(200);
+  const listed = (await request(app).get(`/api/elections/${eid}/candidates`).set(auth(tokens[1])).expect(200)).body;
+  assert.strictEqual(listed.find((c) => c.id === cA).photoUrl, up.body.photoUrl, 'photo URL stored in DB');
 
   await request(app).post(`/api/elections/${eid}/vote`).set(auth(tokens[1])).send({ candidateId: cA }).expect(400); // not open yet
   await request(app).post(`/api/elections/${eid}/start`).set(auth(adminT)).expect(403);                              // admin is not the CEC

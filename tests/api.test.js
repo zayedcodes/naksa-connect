@@ -58,3 +58,37 @@ describe('members list', () => {
     await request(member.app).get('/api/members').set('Authorization', `Bearer ${token}`).expect(403);
   });
 });
+
+describe('candidate photo upload (HTTP)', () => {
+  const os = require('os'); const path = require('path'); const fs = require('fs');
+  const jwt = require('jsonwebtoken');
+  const token = jwt.sign({ sub: 2 }, 's3cret');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+  let dir; let saved;
+  beforeAll(() => { saved = process.env.UPLOAD_DIR; dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naksa-up-')); process.env.UPLOAD_DIR = dir; });
+  afterAll(() => { process.env.UPLOAD_DIR = saved; fs.rmSync(dir, { recursive: true, force: true }); });
+  const repoFor = () => ({
+    findUserById: jest.fn().mockResolvedValue({ id: 2, role: 'MEMBER' }),
+    getElection: jest.fn().mockResolvedValue({ id: 1, state: 'DRAFT', cecUserId: 2 }),
+    getCandidate: jest.fn().mockResolvedValue({ id: 7, electionId: 1 }),
+    setCandidatePhoto: jest.fn(), addAudit: jest.fn(),
+  });
+  test('requires login', async () => {
+    await request(build(repoFor()).app).post('/api/elections/1/candidates/7/photo').attach('photo', png, 'a.png').expect(401);
+  });
+  test('CEC uploads a real PNG and the file is saved under a random name', async () => {
+    const repo = repoFor();
+    const res = await request(build(repo).app).post('/api/elections/1/candidates/7/photo').set('Authorization', `Bearer ${token}`).attach('photo', png, 'my photo.png').expect(201);
+    expect(res.body.photoUrl).toMatch(/^\/api\/uploads\/[0-9a-f]{32}\.png$/);
+    expect(fs.readdirSync(dir)).toHaveLength(1);
+    expect(repo.setCandidatePhoto).toHaveBeenCalledWith(7, res.body.photoUrl);
+  });
+  test('a text file renamed .png is rejected with 400', async () => {
+    await request(build(repoFor()).app).post('/api/elections/1/candidates/7/photo').set('Authorization', `Bearer ${token}`)
+      .attach('photo', Buffer.from('definitely not an image, just text'), 'fake.png').expect(400);
+  });
+  test('a file over 2 MB is rejected with 400', async () => {
+    await request(build(repoFor()).app).post('/api/elections/1/candidates/7/photo').set('Authorization', `Bearer ${token}`)
+      .attach('photo', Buffer.concat([png, Buffer.alloc(2.5 * 1024 * 1024)]), 'big.png').expect(400);
+  });
+});
