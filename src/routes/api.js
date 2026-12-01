@@ -1,11 +1,24 @@
 const express = require('express');
-const { UnauthorizedError } = require('../errors');
+const multer = require('multer');
+const { UnauthorizedError, ValidationError } = require('../errors');
+const { PhotoService } = require('../services/photoService');
+const { createLocalStorage } = require('../storage');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 function buildRoutes({ repo, services }) {
   const r = express.Router();
   const { auth, membership, elections, votes } = services;
+
+  // Candidate photos: memory upload capped at 2 MB; the real type is verified in PhotoService.
+  const storage = createLocalStorage();
+  const photos = new PhotoService({ repo, storage });
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+  const photoUpload = (req, res, next) => upload.single('photo')(req, res, (err) => {
+    if (!err) return next();
+    next(new ValidationError(err.code === 'LIMIT_FILE_SIZE' ? 'photo must be 2 MB or smaller' : 'invalid upload'));
+  });
+  r.use('/uploads', express.static(storage.dir, { setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 
   // Re-reads the user on every request so role changes (e.g. approval) apply immediately.
   const authenticate = wrap(async (req, res, next) => {
@@ -49,6 +62,8 @@ function buildRoutes({ repo, services }) {
   r.get('/elections/:id/candidates', authenticate, wrap(async (req, res) => res.json(await repo.listCandidates(Number(req.params.id)))));
   r.post('/elections/:id/candidates', authenticate, wrap(async (req, res) =>
     res.status(201).json(await elections.addCandidate(req.user, Number(req.params.id), req.body))));
+  r.post('/elections/:id/candidates/:cid/photo', authenticate, photoUpload, wrap(async (req, res) =>
+    res.status(201).json(await photos.setCandidatePhoto(req.user, Number(req.params.id), Number(req.params.cid), req.file))));
   r.post('/elections/:id/commissioners', authenticate, wrap(async (req, res) => {
     await elections.addCommissioner(req.user, Number(req.params.id), req.body.userId);
     res.status(201).json({ ok: true });

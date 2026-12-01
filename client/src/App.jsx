@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
-import { api, setToken, hasToken } from './api';
+import { api, upload, setToken, hasToken } from './api';
 
 const batch = (c) => [c.sscBatch, c.hscBatch].filter(Boolean).join(' / ');
 // Runs an async action; shows the error (or an optional success text) in the banner.
 const guarded = (say) => async (fn, ok) => {
   try { say(''); await fn(); if (ok) say(ok, true); } catch (e) { say(e.message); }
 };
+const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const photoError = (f) => (!PHOTO_TYPES.includes(f.type) ? 'Photo must be a PNG, JPG or WebP image' : f.size > 2 * 1024 * 1024 ? 'Photo must be 2 MB or smaller' : '');
+// Put your logo at client/public/NAKSA_logo.png. If it is missing the image simply hides itself.
+const Logo = ({ size }) => <span className="logo-chip"><img src="/NAKSA_logo.png" alt="NAKSA logo" style={{ height: size }} onError={(e) => { e.target.parentNode.style.display = 'none'; }} /></span>;
 const Field = ({ label, ...p }) => <label className="field"><span>{label}</span><input {...p} /></label>;
 
 function Auth({ onLogin, say }) {
@@ -17,6 +21,7 @@ function Auth({ onLogin, say }) {
   const register = () => run(async () => { await api('/auth/register', 'POST', f); setMode('login'); setF({}); }, 'Application submitted. You will be emailed after review.');
   return (
     <div className="card narrow">
+      <div className="auth-logo"><Logo size={88} /><p className="muted">Navy Anchorage Khulna Students' Association</p></div>
       <h2>{mode === 'login' ? 'Log in' : 'Apply for membership'}</h2>
       {mode === 'register' && (<>
         <Field label="Full name" onChange={set('fullName')} />
@@ -70,6 +75,8 @@ function Election({ e, me, say, reload }) {
   const [cands, setCands] = useState([]);
   const [res, setRes] = useState({ visible: false, ranking: [] });
   const [nc, setNc] = useState({ name: '', sscBatch: '', hscBatch: '' });
+  const [file, setFile] = useState(null);
+  const [fileKey, setFileKey] = useState(0);
   const run = guarded(say);
   const load = async () => { setCands(await api(`/elections/${e.id}/candidates`)); setRes(await api(`/elections/${e.id}/results`)); };
   useEffect(() => { load().catch((x) => say(x.message)); }, [e.id, e.state]);
@@ -77,7 +84,18 @@ function Election({ e, me, say, reload }) {
   const post = (path, body, ok) => run(async () => { await api(`/elections/${e.id}${path}`, 'POST', body); await reload(); await load(); }, ok);
   const vote = (c) => window.confirm(`Vote for ${c.name}? This cannot be changed.`) && post('/vote', { candidateId: c.id }, 'Your ballot was accepted.');
   const end = () => window.confirm('End this election? Voting closes permanently.') && post('/end', { confirm: true }, 'Election ended.');
-  const addCandidate = () => run(async () => { await api(`/elections/${e.id}/candidates`, 'POST', nc); setNc({ name: '', sscBatch: '', hscBatch: '' }); await load(); }, 'Candidate added.');
+  const sendPhoto = async (cid, f) => {
+    const bad = photoError(f); if (bad) throw new Error(bad);
+    const fd = new FormData(); fd.append('photo', f);
+    await upload(`/elections/${e.id}/candidates/${cid}/photo`, fd);
+  };
+  const addCandidate = () => run(async () => {
+    if (file && photoError(file)) throw new Error(photoError(file));
+    const c = await api(`/elections/${e.id}/candidates`, 'POST', nc);
+    if (file) await sendPhoto(c.id, file);
+    setNc({ name: '', sscBatch: '', hscBatch: '' }); setFile(null); setFileKey((k) => k + 1); await load();
+  }, 'Candidate added.');
+  const changePhoto = (cid, f) => run(async () => { await sendPhoto(cid, f); await load(); }, 'Photo updated.');
   const setMode = (m) => run(async () => { await api(`/elections/${e.id}/result-mode`, 'PATCH', { resultMode: m }); await reload(); }, 'Result mode updated.');
   return (
     <div className="card" id={`election-${e.id}`}>
@@ -85,7 +103,10 @@ function Election({ e, me, say, reload }) {
       <p className="muted">Results: {e.resultMode === 'LIVE' ? 'live' : 'shown 5 minutes after the count is finalized'}</p>
       <div className="cands">
         {cands.map((c) => (
-          <div className="cand" key={c.id}><div className="avatar">{c.name[0]}</div><b>{c.name}</b><span className="muted">{batch(c)}</span>
+          <div className="cand" key={c.id}>{c.photoUrl ? <img className="photo" src={c.photoUrl} alt={c.name} /> : <div className="avatar">{c.name[0]}</div>}<b>{c.name}</b><span className="muted">{batch(c)}</span>
+            {isCec && e.state === 'DRAFT' && (
+              <label className="btn-sm">{c.photoUrl ? 'Change photo' : 'Add photo'}
+                <input type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(x) => x.target.files[0] && changePhoto(c.id, x.target.files[0])} /></label>)}
             {e.state === 'OPEN' && me.role === 'MEMBER' && <button onClick={() => vote(c)}>Vote</button>}
           </div>))}
         {!cands.length && <p className="muted">No candidates yet.</p>}
@@ -102,6 +123,8 @@ function Election({ e, me, say, reload }) {
               <Field label="SSC batch" value={nc.sscBatch} onChange={(x) => setNc({ ...nc, sscBatch: x.target.value })} />
               <Field label="HSC batch" value={nc.hscBatch} onChange={(x) => setNc({ ...nc, hscBatch: x.target.value })} />
             </div>
+            <label className="field"><span>Photo (optional · PNG, JPG or WebP · max 2 MB)</span>
+              <input key={fileKey} type="file" accept="image/png,image/jpeg,image/webp" onChange={(x) => setFile(x.target.files[0] || null)} /></label>
             <div className="row actions">
               <button onClick={addCandidate}>Add candidate</button>
               <select value={e.resultMode} onChange={(x) => setMode(x.target.value)}><option value="LIVE">Live results</option><option value="DELAYED">Delayed results</option></select>
@@ -165,7 +188,7 @@ export default function App() {
   const logout = () => { setToken(null); setMe(null); say(''); };
   return (
     <div className="shell">
-      <header><div className="brand">NAKSA <span>Connect</span></div>
+      <header><div className="brand"><Logo size={40} />NAKSA <span>Connect</span></div>
         {me && <div className="who">{me.email} <span className="pill">{me.role}</span> <button className="link light" onClick={logout}>Log out</button></div>}</header>
       <main>
         <p id="msg" role="alert" className={note.text ? (note.ok ? 'banner ok' : 'banner err') : 'hidden'}>{note.text}</p>

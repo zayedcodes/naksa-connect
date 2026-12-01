@@ -16,6 +16,9 @@ Built for *CSE 3206 - Software Engineering Sessional*, RUET.
 ## Tech stack
 Node.js + Express - MySQL - JWT + bcrypt - Nodemailer - React + Vite (client/) - Jest + Supertest - GitHub Actions.
 
+## Candidate photos
+The CEC can upload a PNG/JPG/WebP (max 2 MB) per candidate while the election is in DRAFT. The file type is verified from the file's bytes, files are stored under random names in `uploads/` (git-ignored) and served from `/api/uploads/`. Put your logo at `client/public/NAKSA_logo.png`.
+
 ## Design patterns
 | Pattern | Category | Where |
 |---|---|---|
