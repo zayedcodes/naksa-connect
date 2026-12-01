@@ -16,3 +16,11 @@ export async function api(path, method = 'GET', body) {
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
+
+// Multipart upload (the browser sets the Content-Type boundary itself, so we must not).
+export async function upload(path, formData) {
+  const res = await fetch('/api' + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: formData });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Upload failed');
+  return data;
+}
